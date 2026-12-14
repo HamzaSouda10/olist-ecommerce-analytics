@@ -1,0 +1,16 @@
+# Secrets
+.env
+
+# Data (Olist CSV, downloaded manually from Kaggle)
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
