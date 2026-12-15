@@ -41,7 +41,7 @@ CSV (Olist, 9 files in `data/`) -> Python -> Snowflake BRONZE -> SQL -> SILVER -
 1. Setup + connection test (done): .gitignore, .env.example, requirements.txt, sql/00_setup.sql, src/test_connection.py
 2. Load the 9 CSV into BRONZE (Python, write_pandas), then check row counts (done)
 3. BRONZE -> SILVER (SQL cleaning) (done, rules in docs/data_profiling.md)
-4. SILVER -> GOLD (SQL star schema) (current)
-5. Orchestration: run_pipeline.py
+4. SILVER -> GOLD (SQL star schema) (done, model in docs/data_model.md)
+5. Orchestration: run_pipeline.py (current)
 6. Power BI dashboard on GOLD (DAX: revenue, orders, AOV, late delivery rate)
 7. GitHub + README + architecture diagram + Upwork portfolio entry

@@ -6,16 +6,19 @@
 
 Usage (from the project root):
     python src/load_bronze.py
+Also used by src/run_pipeline.py through load_bronze(conn).
 """
 
+import logging
 import sys
 import time
 
 import pandas as pd
-from snowflake.connector.errors import DatabaseError
 from snowflake.connector.pandas_tools import write_pandas
 
-from sf_connection import PROJECT_ROOT, get_connection
+from sf_connection import PROJECT_ROOT, get_connection, setup_logging
+
+log = logging.getLogger(__name__)
 
 DATA_DIR = PROJECT_ROOT / "data"
 DATABASE = "OLIST_DB"
@@ -80,54 +83,46 @@ def load_table(conn, csv_name: str, table: str) -> dict:
     }
 
 
-def print_summary(results: list[dict]) -> None:
-    print()
-    print(f"{'TABLE':<36}{'CSV ROWS':>12}{'SF ROWS':>12}{'STATUS':>8}{'TIME':>9}")
-    print("-" * 77)
+def log_summary(results: list[dict]) -> None:
+    log.info(f"{'TABLE':<36}{'CSV ROWS':>12}{'SF ROWS':>12}{'STATUS':>8}{'TIME':>9}")
     for r in results:
-        csv_rows = f"{r['csv_rows']:,}" if r["csv_rows"] is not None else "-"
-        sf_rows = f"{r['sf_rows']:,}" if r["sf_rows"] is not None else "-"
         status = "OK" if r["ok"] else "KO"
-        print(f"{r['table']:<36}{csv_rows:>12}{sf_rows:>12}{status:>8}{r['seconds']:>8.1f}s")
+        log.info(f"{r['table']:<36}{r['csv_rows']:>12,}{r['sf_rows']:>12,}{status:>8}{r['seconds']:>8.1f}s")
+
+
+def load_bronze(conn) -> list[dict]:
+    """Load all CSV files into BRONZE. Raises on a missing file, a load error or a row mismatch."""
+    missing = [name for name in FILES if not (DATA_DIR / name).exists()]
+    if missing:
+        raise FileNotFoundError(f"Missing CSV files in {DATA_DIR}: {', '.join(missing)}")
+
+    results = []
+    for i, (csv_name, table) in enumerate(FILES.items(), start=1):
+        log.info(f"[{i}/{len(FILES)}] {csv_name} -> {SCHEMA}.{table}")
+        results.append(load_table(conn, csv_name, table))
+
+    log_summary(results)
+    mismatched = [r["table"] for r in results if not r["ok"]]
+    if mismatched:
+        raise RuntimeError(f"Row count mismatch in BRONZE: {', '.join(mismatched)}")
+    log.info(f"{len(results)} tables loaded into {DATABASE}.{SCHEMA}, row counts match")
+    return results
 
 
 def main() -> int:
-    missing = [name for name in FILES if not (DATA_DIR / name).exists()]
-    if missing:
-        print(f"[ERROR] Missing CSV files in {DATA_DIR}:")
-        for name in missing:
-            print(f"  - {name}")
-        return 1
-
+    setup_logging()
     conn = None
-    results = []
     try:
-        print(f"Connecting to Snowflake (target: {DATABASE}.{SCHEMA})...")
+        log.info(f"Connecting to Snowflake (target: {DATABASE}.{SCHEMA})...")
         conn = get_connection(database=DATABASE, schema=SCHEMA)
-
-        for i, (csv_name, table) in enumerate(FILES.items(), start=1):
-            print(f"[{i}/{len(FILES)}] {csv_name} -> {SCHEMA}.{table}")
-            try:
-                results.append(load_table(conn, csv_name, table))
-            except Exception as e:  # noqa: BLE001 - keep loading the other tables
-                print(f"  [ERROR] {type(e).__name__}: {e}")
-                results.append({"table": table, "csv_rows": None, "sf_rows": None,
-                                "ok": False, "seconds": 0.0})
-
-    except DatabaseError as e:
-        print(f"[ERROR] Connection failed ({e.errno}): {e.msg}")
+        load_bronze(conn)
+        return 0
+    except Exception as e:  # noqa: BLE001
+        log.error(f"BRONZE load failed: {type(e).__name__}: {e}")
         return 1
     finally:
         if conn is not None:
             conn.close()
-
-    print_summary(results)
-    failed = [r["table"] for r in results if not r["ok"]]
-    if failed:
-        print(f"\n[ERROR] {len(failed)} table(s) failed or mismatched: {', '.join(failed)}")
-        return 1
-    print(f"\n[OK] {len(results)} tables loaded into {DATABASE}.{SCHEMA}, row counts match.")
-    return 0
 
 
 if __name__ == "__main__":

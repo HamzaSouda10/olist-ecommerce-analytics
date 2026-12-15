@@ -3,6 +3,7 @@
 Reads credentials from the project's .env file. Values are never printed or logged.
 """
 
+import logging
 import os
 import sys
 from pathlib import Path
@@ -43,6 +44,14 @@ def load_config() -> dict:
         "database": os.environ["SNOWFLAKE_DATABASE"],
         "schema": os.environ["SNOWFLAKE_SCHEMA"],
     }
+
+
+def setup_logging() -> None:
+    """Project log format. The Snowflake connector's own logs are limited to errors:
+    its INFO/WARNING output is noisy and includes the account URL from .env."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)-5s | %(message)s",
+                        datefmt="%H:%M:%S")
+    logging.getLogger("snowflake").setLevel(logging.ERROR)
 
 
 def get_connection(**overrides) -> snowflake.connector.SnowflakeConnection:
